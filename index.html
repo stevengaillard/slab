@@ -1094,8 +1094,9 @@
                         
                         <div class="grid grid-cols-2 gap-4">
                             <!-- Shear -->
+                            <!-- Shear -->
                             <div class="bg-slate-50 p-3 rounded border">
-                                <div class="text-xs text-gray-500 uppercase font-bold">Shear ϕVc</div>
+                                <div class="text-xs text-gray-500 uppercase font-bold" data-i18n="lbl_one_way">Shear ϕVc</div>
                                 <div class="flex justify-between items-end mt-1">
                                     <span class="text-xl font-bold text-slate-700"><span id="res_phi_vc">0.00</span> <span class="text-xs font-normal text-gray-400">tf</span></span>
                                     <span id="res_shear_status" class="text-xs font-bold px-1 rounded bg-gray-200">--</span>
@@ -1105,12 +1106,12 @@
 
                             <!-- Deflection Summary -->
                             <div class="bg-slate-50 p-3 rounded border">
-                                <div class="text-xs text-gray-500 uppercase font-bold">Deflection</div>
+                                <div class="text-xs text-gray-500 uppercase font-bold" data-i18n="lbl_deflection">Deflection</div>
                                 <div class="flex justify-between items-end mt-1">
                                     <span class="text-sm font-bold text-slate-700" id="res_deflection_val">--</span>
                                     <span id="res_deflection_status" class="text-xs font-bold px-1 rounded bg-gray-200">--</span>
                                 </div>
-                                <div class="text-[10px] text-gray-400 mt-1">Long Term (5yr)</div>
+                                <div class="text-[10px] text-gray-400 mt-1" data-i18n="lbl_long_term">Long Term (5yr)</div>
                             </div>
                         </div>
 
@@ -2941,8 +2942,12 @@
                 c2: safeFloat('col_c2'),
                 alpha: safeFloat('col_loc') || 40,
                 vu_punch: safeFloat('vu_punch'),
-                mux_unb: safeFloat('mux_unbal'),
-                muy_unb: safeFloat('muy_unbal')
+                mux_unb: parseFloat(document.getElementById('mux_unbal').value) || 0,
+                muy_unb: parseFloat(document.getElementById('muy_unbal').value) || 0,
+                
+                // Initialize Load Summaries to 0 to prevent NaN
+                w_dead: 0,
+                w_live: 0
             };
         }
 
@@ -3147,7 +3152,7 @@
             const T = isEn ? translations.en : translations.tw;
 
             const { h, fc, fy, As_x, As_y, Ln_x, Ln_y, cover, lambda } = I_inputs;
-            // Safety: Default loads to 0 if undefined/NaN
+            // Safety: Default loads to 0 if undefined/NaN to prevent crashes
             const w_d = I_inputs.w_d || 0;
             const w_l = I_inputs.w_l || 0;
             const w_total = w_d + w_l; // tf/m2
@@ -3156,7 +3161,7 @@
             const limit = (Math.min(Ln_x, Ln_y) * 100) / 240;
 
             if(w_total <= 0 || isNaN(w_total)) {
-                return { delta_imm: 0, delta_long: 0, status: "--", limit: limit, defStatusTxt: "--" };
+                return { delta_imm: 0, delta_long: 0, status: "OK", limit: limit, defStatusTxt: "--" };
             }
 
             // Material Props
@@ -3479,11 +3484,7 @@
                 alpha: parseFloat(document.getElementById('col_loc') ? document.getElementById('col_loc').value : 40),
                 vu_punch: parseFloat(document.getElementById('vu_punch').value) || 0,
                 mux_unb: parseFloat(document.getElementById('mux_unbal').value) || 0,
-                muy_unb: parseFloat(document.getElementById('muy_unbal').value) || 0,
-                
-                // Initialize placeholders
-                w_dead: 0,
-                w_live: 0
+                muy_unb: parseFloat(document.getElementById('muy_unbal').value) || 0
             };
 
             if (slabs.length > 0) {
@@ -4024,6 +4025,7 @@
             } else {
                 document.getElementById('res_deflection_val').innerText = t('txt_no_load');
                 document.getElementById('res_deflection_status').innerText = "--";
+                document.getElementById('res_deflection_status').className = "text-xs font-bold px-1 rounded bg-gray-200 text-gray-500";
             }
             
             // Min H & ADD: Corner Reinforcement Note (Req 4)
@@ -4599,9 +4601,6 @@
             
             // Update Result Card Titles (Shear, Deflection)
             const cards = document.querySelectorAll('.bg-slate-50 .text-xs.uppercase.font-bold');
-            // This selector is broad, need to be careful. The original had uppercase.
-            // Better to target specific parent elements or add IDs to those titles.
-            // Assuming order: One-Way Shear, Deflection.
             if(cards[0]) cards[0].innerText = T.lbl_one_way;
             if(cards[1]) cards[1].innerText = T.lbl_deflection;
             
@@ -5858,9 +5857,21 @@
                 const factor = L.cat === 'dead' ? 1.2 : 1.6;
                 solverLoads.push({ ...L, mag: L.mag * factor });
                 
-                // Track summaries for reporting (simple approximation)
-                if (L.cat === 'dead') total_dead += (L.type === 'uniform' ? L.mag : 0);
-                else total_live += (L.type === 'uniform' ? L.mag : 0);
+                // Track summaries for reporting (Approximation for Deflection Check)
+                let equiv_mag = 0;
+                if (L.type === 'uniform') {
+                    equiv_mag = L.mag;
+                } else if (L.type === 'area') {
+                    // Spread area load over total slab area? 
+                    // Better: just sum uniform components for the simplified grillage check, 
+                    // or assume the user provides a representative uniform load.
+                    // For now, let's stick to uniform only to prevent massive over-estimation 
+                    // if a small high-pressure area load exists.
+                    equiv_mag = 0; 
+                }
+                
+                if (L.cat === 'dead') total_dead += equiv_mag;
+                else total_live += equiv_mag;
             });
 
             // 4. FEM Solver Setup & Execution (Now variables are defined)
