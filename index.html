@@ -610,7 +610,7 @@
                     <tr>
                         <th>f'c</th><th>fy</th>
                         <th>Lx</th><th>Ly</th>
-                        <th>DL</th><th>LL</th>
+                        <th>SDL</th><th>LL</th>
                         
                         <th>Layer</th>
                         <th>Dia</th>
@@ -861,16 +861,63 @@
                         </div>
                     </div>
 
-                    <!-- Loads -->
-                    <div class="grid grid-cols-2 gap-2 mb-3">
-                        <div class="input-group">
-                            <label id="lbl_dl">DL (tf/m²)</label>
-                            <input type="number" id="load_dl" value="0.36" step="0.01" class="w-full border rounded p-1 text-right font-bold" oninput="updateApp()">
+                    <!-- Loads Interface -->
+                    <div class="mb-3">
+                        <div class="flex justify-between items-center mb-2 border-b pb-1">
+                            <span class="text-xs font-bold text-slate-600" data-i18n="lbl_loads_title">Applied Loads</span>
+                            <button onclick="addLoad()" class="text-[10px] bg-eng-primary text-white px-2 py-0.5 rounded hover:bg-cyan-700 transition">
+                                <i class="fa-solid fa-plus"></i> <span data-i18n="btn_add_load">Add</span>
+                            </button>
                         </div>
-                        <div class="input-group">
-                            <label id="lbl_ll">LL (tf/m²)</label>
-                            <input type="number" id="load_ll" value="0.20" step="0.01" class="w-full border rounded p-1 text-right font-bold" oninput="updateApp()">
+                        <div id="load_list" class="space-y-2 max-h-48 overflow-y-auto pr-1">
+                            <!-- Dynamic Load Items will be inserted here -->
                         </div>
+                        <!-- Helper Template for Load Item (Hidden) -->
+                        <template id="tpl_load_item">
+                            <div class="bg-white border border-gray-200 rounded p-2 text-[10px] relative group load-item">
+                                <button onclick="removeLoad(this)" class="absolute top-1 right-1 text-red-400 hover:text-red-600 opacity-0 group-hover:opacity-100 transition"><i class="fa-solid fa-times"></i></button>
+                                
+                                <div class="grid grid-cols-2 gap-2 mb-1">
+                                    <select class="load-type border rounded p-0.5 w-full bg-gray-50" onchange="updateLoadType(this)">
+                                        <option value="uniform" data-i18n="opt_uniform">Uniform (Whole)</option>
+                                        <option value="point" data-i18n="opt_point">Point Load</option>
+                                        <option value="area" data-i18n="opt_area">Area Load</option>
+                                    </select>
+                                    <select class="load-cat border rounded p-0.5 w-full bg-gray-50" onchange="updateApp()">
+                                        <option value="dead" data-i18n="opt_dead">Dead (SDL)</option>
+                                        <option value="live" data-i18n="opt_live">Live (LL)</option>
+                                    </select>
+                                </div>
+                                
+                                <div class="flex items-center gap-1 mb-1">
+                                    <span class="text-gray-500 w-8" data-i18n="lbl_mag">Mag:</span>
+                                    <input type="number" class="load-mag border rounded p-0.5 w-full text-right font-bold" value="0" oninput="updateApp()">
+                                    <span class="text-gray-400 w-8 text-right load-unit">tf/m²</span>
+                                </div>
+
+                                <!-- Dynamic Inputs based on Type -->
+                                <div class="load-geom-inputs grid grid-cols-2 gap-1 hidden">
+                                    <!-- Point/Area: Center Coords -->
+                                    <div class="flex items-center gap-1">
+                                        <span class="text-gray-400" data-i18n="lbl_x">x:</span>
+                                        <input type="number" class="load-x border rounded p-0.5 w-full text-right" placeholder="m" oninput="updateApp()">
+                                    </div>
+                                    <div class="flex items-center gap-1">
+                                        <span class="text-gray-400" data-i18n="lbl_y">y:</span>
+                                        <input type="number" class="load-y border rounded p-0.5 w-full text-right" placeholder="m" oninput="updateApp()">
+                                    </div>
+                                    <!-- Area: Dimensions -->
+                                    <div class="flex items-center gap-1 area-dim hidden">
+                                        <span class="text-gray-400" data-i18n="lbl_lx">Lx:</span>
+                                        <input type="number" class="load-lx border rounded p-0.5 w-full text-right" placeholder="m" oninput="updateApp()">
+                                    </div>
+                                    <div class="flex items-center gap-1 area-dim hidden">
+                                        <span class="text-gray-400" data-i18n="lbl_ly">Ly:</span>
+                                        <input type="number" class="load-ly border rounded p-0.5 w-full text-right" placeholder="m" oninput="updateApp()">
+                                    </div>
+                                </div>
+                            </div>
+                        </template>
                     </div>
 
                     <!-- Computed Forces (Read Only) -->
@@ -897,7 +944,7 @@
                                 <input type="number" id="muy_neg" disabled class="w-full bg-transparent font-bold text-right text-slate-700" value="0">
                             </div>
                             <div class="col-span-2 border-t pt-1 mt-1 flex justify-between items-center">
-                                <span class="text-gray-400" id="lbl_one_way_res">One-Way Shear ϕVc (Resultant)</span>
+                                <span class="text-gray-400" id="lbl_one_way_res">Shear Vu (Resultant)</span>
                                 <input type="number" id="vu_load" disabled class="w-20 bg-transparent font-bold text-right text-red-600" value="0">
                             </div>
                         </div>
@@ -957,8 +1004,14 @@
                 
                 <!-- Actions -->
                 <div class="pt-2">
+                    <!-- ADDED: Detail Print Checkbox -->
+                    <div class="flex items-center justify-center mb-2 gap-2">
+                        <input type="checkbox" id="chk_print_detail" class="w-4 h-4 text-eng-primary rounded border-gray-300 focus:ring-eng-primary cursor-pointer">
+                        <label for="chk_print_detail" class="text-xs font-bold text-slate-600 cursor-pointer select-none" data-i18n="btn_print_detail">Include Appendices (Detail)</label>
+                    </div>
+
                     <button onclick="printReport()" class="w-full bg-slate-800 hover:bg-slate-900 text-white text-sm font-bold py-2 px-4 rounded shadow transition flex items-center justify-center gap-2">
-                        <i class="fa-solid fa-print"></i> Generate Full Report
+                        <i class="fa-solid fa-print"></i> <span data-i18n="btn_report">Generate Full Report</span>
                     </button>
                 </div>
 
@@ -970,6 +1023,12 @@
             
             <!-- 3D Canvas -->
             <div id="container-3d" class="flex-1 w-full h-1/2 relative bg-gray-50 cursor-move">
+                <!-- ADD: 2D Load Canvas Container -->
+                <div id="container-2d-loads" class="absolute inset-0 bg-white z-0 hidden flex flex-col items-center justify-center pointer-events-none">
+                    <canvas id="canvas_2d_loads" class="pointer-events-auto"></canvas>
+                    <div class="absolute bottom-2 left-2 text-[10px] text-gray-500 font-mono" data-i18n="lbl_2d_note">2D Load Plan (Origin: Bottom-Left)</div>
+                </div>
+
                 <div id="legend_container" class="absolute top-4 left-4 z-10 bg-white/80 backdrop-blur p-2 rounded shadow text-xs">
                     <div class="font-bold text-slate-700 mb-1">Layer Legend</div>
                     <div class="flex items-center gap-2"><span class="w-3 h-3 bg-red-500 rounded-full" id="lbl_top_x"></span> Top X</div>
@@ -979,14 +1038,15 @@
                 </div>
                 <div class="absolute bottom-4 right-4 z-10">
                     <select id="view_selector" onchange="updateApp()" class="bg-white/90 text-slate-800 font-bold py-2 px-3 rounded shadow text-xs outline-none cursor-pointer border border-gray-200 hover:bg-white transition">
-                        <optgroup label="Rebar Model">
-                            <option value="rebar_simple">Show Simplified View</option>
-                            <option value="rebar_field">Show Field View (Hooks)</option>
+                        <optgroup label="Rebar Model" data-i18n="optgrp_rebar">
+                            <option value="rebar_simple" data-i18n="opt_simple">Show Simplified View</option>
+                            <option value="rebar_field" data-i18n="opt_field">Show Field View (Hooks)</option>
                         </optgroup>
-                        <optgroup label="FEA Diagrams">
-                            <option value="mux">Moment Mux (tf-m)</option>
-                            <option value="muy">Moment Muy (tf-m)</option>
-                            <option value="vu">Shear Vu (tf)</option>
+                        <optgroup label="FEA Diagrams" data-i18n="optgrp_fea">
+                            <option value="load_map_2d" data-i18n="opt_load_map">2D Load Map (Plan)</option>
+                            <option value="mux" data-i18n="opt_mux">Moment Mux (tf-m)</option>
+                            <option value="muy" data-i18n="opt_muy">Moment Muy (tf-m)</option>
+                            <option value="vu" data-i18n="opt_vu">Shear Vu (tf)</option>
                         </optgroup>
                     </select>
                 </div>
@@ -1035,7 +1095,7 @@
                         <div class="grid grid-cols-2 gap-4">
                             <!-- Shear -->
                             <div class="bg-slate-50 p-3 rounded border">
-                                <div class="text-xs text-gray-500 uppercase font-bold">One-Way Shear ϕVc</div>
+                                <div class="text-xs text-gray-500 uppercase font-bold">Shear ϕVc</div>
                                 <div class="flex justify-between items-end mt-1">
                                     <span class="text-xl font-bold text-slate-700"><span id="res_phi_vc">0.00</span> <span class="text-xs font-normal text-gray-400">tf</span></span>
                                     <span id="res_shear_status" class="text-xs font-bold px-1 rounded bg-gray-200">--</span>
@@ -1488,7 +1548,7 @@
                 lbl_bot_x: "Bot X (Positive)",
                 lbl_bot_y: "Bot Y (Positive)",
                 sec_punch: "3. Punching Shear",
-                lbl_dl: "DL (tf/m²)",
+                lbl_dl: "SDL (tf/m²)",
                 lbl_ll: "LL (tf/m²)",
                 lbl_check_side: "Check side for Continuous, Uncheck for Discontinuous",
                 lbl_fea_model: "FEA Model",
@@ -1498,12 +1558,12 @@
                 lbl_mux_supp: "Mux (-) Supp",
                 lbl_muy_mid: "Muy (+) Mid",
                 lbl_muy_supp: "Muy (-) Supp",
-                lbl_one_way_res: "One-Way Shear ϕVc (Resultant)",
+                lbl_one_way_res: "Shear Vu (Resultant)",
                 lbl_ana_res: "Analysis Results (per meter width)",
                 lbl_flex_cap: "Flexural Capacity ϕMn",
                 lbl_min_reinf: "Min Reinforcement (Sec 8.6.1)",
                 lbl_shear_compl: "Shear & Compliance (Sec 22.6)",
-                lbl_one_way: "One-Way Shear ϕVc",
+                lbl_one_way: "Shear ϕVc",
                 lbl_deflection: "Deflection",
                 lbl_long_term: "Long Term (5yr)",
                 lbl_max_spa: "Max Spacing (min(2h, 45cm))",
@@ -1521,6 +1581,38 @@
                 lbl_muy_unb: "Muy,unb",
                 lbl_seismic_only: "Seismic Only",
                 btn_report: "Generate Full Report",
+                btn_print_detail: "Include Appendices (Detail)", // ADDED
+                lbl_corner_reinf_title: "Corner Reinf", // ADDED
+                lbl_req_short: "Req:", // ADDED
+                rpt_app_a_sec1: "1. Elastic Constants & Rigidities:",
+                rpt_app_a_db: "2a. Bending Constitutive [Db]",
+                rpt_app_a_ds: "2b. Shear Constitutive [Ds]",
+                rpt_app_a_sec2: "2. Strain-Displacement Matrices [B] (Evaluated at Element Center):",
+                rpt_app_a_note_b: "Derived from shape function derivatives for element size",
+                rpt_app_a_bb: "3a. Curvature-Displacement Matrix [Bb] (3x12)",
+                rpt_app_a_bs: "3b. Shear Strain-Displacement Matrix [Bs] (2x12)",
+                rpt_app_a_sec3: "3. Element Stiffness Matrix [Ke] (12x12):",
+                rpt_app_a_calc_via: "Calculated via",
+                rpt_app_a_title_ke: "Computed Stiffness Matrix for Element (1,1)",
+                rpt_app_a_note_uni: "Note on Element Uniformity:",
+                rpt_app_a_txt_uni_1: "Since the mesh uses uniform spacing",
+                rpt_app_a_txt_uni_2: "and constant properties",
+                rpt_app_a_txt_uni_3: "is identical for all",
+                rpt_app_a_txt_uni_4: "elements in the grid. Only one representative matrix is shown.",
+
+                rpt_app_b_title: "Appendix B: Nodal Result Matrices",
+                rpt_app_b_note: "Values represent results at mesh nodes.",
+                rpt_app_b_high: "Highlighted cells correspond to the governing design values used in the report.",
+                rpt_app_b_green: "Green = Max Positive (Sagging)",
+                rpt_app_b_red: "Red = Max Negative (Hogging) or Max Shear",
+                rpt_app_b_mx_p: "1. Design Moment Mux+ (Bot X)",
+                rpt_app_b_mx_n: "2. Design Moment Mux- (Top X)",
+                rpt_app_b_my_p: "3. Design Moment Muy+ (Bot Y)",
+                rpt_app_b_my_n: "4. Design Moment Muy- (Top Y)",
+                rpt_app_b_vu: "5. Design Shear Force Vu",
+                rpt_app_b_max: "Max",
+                rpt_app_b_max_mag: "Max Magnitude",
+                rpt_app_b_max_crit: "Max at Critical Section",
                 opt_x: "X-Direction (Longitudinal)",
                 opt_y: "Y-Direction (Transverse)",
                 opt_norm: "Normal Weight (λ=1.0)",
@@ -1551,6 +1643,39 @@
                 msg_integ_fail: "Reduce bottom spacing or increase column size.",
                 lbl_punch_title: "Punching Shear Check",
                 ref_punch_aci: "ACI 22.6.5",
+                // Load & Map Interface
+                lbl_loads_title: "Applied Loads",
+                btn_add_load: "Add",
+                opt_uniform: "Uniform (Whole)",
+                opt_point: "Point Load",
+                opt_area: "Area Load",
+                opt_dead: "Dead (SDL)",
+                opt_live: "Live (LL)",
+                lbl_mag: "Mag:",
+                lbl_x: "x:", lbl_y: "y:", lbl_lx: "Lx:", lbl_ly: "Ly:",
+                lbl_2d_note: "2D Load Plan (Origin: Bottom-Left)",
+                txt_uniform: "Uniform",
+                txt_dead: "SDL",
+                txt_live: "LL",
+                txt_point: "Point",
+                txt_area: "Area",
+                txt_whole: "Whole",
+                // View Selector & Status
+                optgrp_rebar: "Rebar Model",
+                opt_simple: "Show Simplified View",
+                opt_field: "Show Field View (Hooks)",
+                optgrp_fea: "FEA Diagrams",
+                opt_load_map: "2D Load Map (Plan)",
+                opt_mux: "Moment Mux (tf-m)",
+                opt_muy: "Moment Muy (tf-m)",
+                opt_vu: "Shear Vu (tf)",
+                txt_no_load: "No Load",
+                // Report Specific
+                rpt_type: "Type",
+                rpt_cat: "Cat",
+                rpt_mag: "Mag",
+                rpt_info: "Info",
+                rpt_fig2: "Fig 2. 2D Load Plan (Uniform, Area & Point Loads)",
                 lbl_crit_bo: "Crit. Perimeter bo",
                 lbl_stress_cap: "Stress Capacity ϕvn",
                 lbl_max_stress: "Max Stress vu",
@@ -1558,7 +1683,7 @@
                 msg_punch_note: "Includes direct shear + unbalanced moment transfer (γv).",
                 txt_shear: "Shear",
                 txt_moment: "Moment",
-                warn_shear_fail: "One-Way Shear Fail",
+                warn_shear_fail: "Shear Failure",
                 warn_space_max: "Spacing > Max",
                 warn_defl_limit: "Deflection > L/240",
                 warn_h_min: "Thickness < h_min (Check Deflection)",
@@ -1588,7 +1713,7 @@
                 sh_punch_param: "Punching Parameters",
                 sh_punch_dc: "Punch D/C",
                 sh_fc_sym: "f'c", sh_fy_sym: "fy",
-                sh_dl_sym: "DL", sh_ll_sym: "LL",
+                sh_dl_sym: "SDL", sh_ll_sym: "LL",
                 sh_click_hint: "(Click)",
                 sh_as_req: "As,req", sh_as_use: "As,use",
                 sh_p_c1: "C1", sh_p_c2: "C2", sh_p_loc: "Loc",
@@ -1636,7 +1761,7 @@
                 rpt_min_h_check: "Min H Check",
                 rpt_conc_fc: "Concrete f'c",
                 rpt_steel_fy: "Yield Strength fy",
-                rpt_dl: "Dead Load (DL)",
+                rpt_dl: "Superimposed Dead Load (SDL)",
                 rpt_ll: "Live Load (LL)",
                 rpt_col_size: "Column Size",
                 rpt_eff_d: "Effective Depth (d)",
@@ -1645,12 +1770,22 @@
                 rpt_unb_my: "Unbalanced My",
                 rpt_max_v: "Max Stress (vu)",
                 rpt_v_cap: "Capacity (ϕvn)",
-                rpt_oneway: "One-Way Shear",
+                rpt_oneway: "Shear",
                 rpt_defl: "Deflection (Long Term)",
                 rpt_max_spa: "Max Rebar Spacing",
                 rpt_loc: "Loc",
                 rpt_rebar: "Rebar",
-                rpt_check: "Check"
+                rpt_check: "Check",
+                rpt_appendix: "Appendix A: FEA Matrices & Formulation",
+                rpt_design_steps: "Design Formulas & Calculation Steps",
+                rpt_step_mat: "Material Mechanics",
+                rpt_step_flex: "Flexural Strength (ϕMn)",
+                rpt_step_shear: "Shear Strength (ϕVc)",
+                rpt_step_punch: "Punching Shear Capacity",
+                rpt_mat_db: "Bending Stiffness Matrix [Db]",
+                rpt_mat_ds: "Shear Stiffness Matrix [Ds]",
+                rpt_sample_calc: "Sample Verification (Governing Case)",
+                rpt_note_fea: "Matrices derived using Mindlin Plate Theory (Q4 Element). Values include Elastic Modulus derived from f'c."
             },
             tw: {
                 // --- NEW LOGIN KEYS ---
@@ -1692,7 +1827,7 @@
                 lbl_bot_x: "下層 X",
                 lbl_bot_y: "下層 Y",
                 sec_punch: "3. 貫穿剪力",
-                lbl_dl: "靜載重 (tf/m²)",
+                lbl_dl: "疊加的靜載重 (tf/m²)",
                 lbl_ll: "活載重 (tf/m²)",
                 lbl_check_side: "勾選代表連續端，取消代表不連續端",
                 lbl_fea_model: "FEA 模型",
@@ -1702,12 +1837,12 @@
                 lbl_mux_supp: "Mux (-) 支承",
                 lbl_muy_mid: "Muy (+) 跨中",
                 lbl_muy_supp: "Muy (-) 支承",
-                lbl_one_way_res: "單向剪力 ϕVc (合力)",
+                lbl_one_way_res: "剪力 Vu (合力)",
                 lbl_ana_res: "分析結果 (每米寬)",
                 lbl_flex_cap: "彎矩強度 ϕMn",
                 lbl_min_reinf: "最小配筋量 (Sec 8.6.1)",
                 lbl_shear_compl: "剪力與規範檢核 (Sec 22.6)",
-                lbl_one_way: "單向剪力 ϕVc",
+                lbl_one_way: "剪力 ϕVc",
                 lbl_deflection: "撓度",
                 lbl_long_term: "長期 (5年)",
                 lbl_max_spa: "最大間距 (取小值(2h, 45cm))",
@@ -1725,6 +1860,38 @@
                 lbl_muy_unb: "Muy,不平衡",
                 lbl_seismic_only: "僅耐震",
                 btn_report: "產生完整計算書",
+                btn_print_detail: "包含附錄 (詳細計算)", // ADDED
+                lbl_corner_reinf_title: "角隅補強", // ADDED
+                lbl_req_short: "需求:", // ADDED
+                rpt_app_a_sec1: "1. 彈性常數與剛度:",
+                rpt_app_a_db: "2a. 彎曲本構矩陣 [Db]",
+                rpt_app_a_ds: "2b. 剪切本構矩陣 [Ds]",
+                rpt_app_a_sec2: "2. 應變-位移矩陣 [B] (於元素中心計算):",
+                rpt_app_a_note_b: "源自形狀函數導數，元素尺寸",
+                rpt_app_a_bb: "3a. 曲率-位移矩陣 [Bb] (3x12)",
+                rpt_app_a_bs: "3b. 剪應變-位移矩陣 [Bs] (2x12)",
+                rpt_app_a_sec3: "3. 元素勁度矩陣 [Ke] (12x12):",
+                rpt_app_a_calc_via: "計算方式",
+                rpt_app_a_title_ke: "元素 (1,1) 之計算勁度矩陣",
+                rpt_app_a_note_uni: "元素一致性說明:",
+                rpt_app_a_txt_uni_1: "由於網格使用均勻間距",
+                rpt_app_a_txt_uni_2: "且材料性質固定",
+                rpt_app_a_txt_uni_3: "對網格中所有",
+                rpt_app_a_txt_uni_4: "個元素皆相同。僅顯示一個代表性矩陣。",
+
+                rpt_app_b_title: "附錄 B: 節點結果矩陣",
+                rpt_app_b_note: "數值代表網格節點計算結果。",
+                rpt_app_b_high: "高亮儲存格對應報告中使用的控制設計值。",
+                rpt_app_b_green: "綠色 = 最大正彎矩 (垂度)",
+                rpt_app_b_red: "紅色 = 最大負彎矩 (拱度) 或 最大剪力",
+                rpt_app_b_mx_p: "1. 設計彎矩 Mux+ (下層 X)",
+                rpt_app_b_mx_n: "2. 設計彎矩 Mux- (上層 X)",
+                rpt_app_b_my_p: "3. 設計彎矩 Muy+ (下層 Y)",
+                rpt_app_b_my_n: "4. 設計彎矩 Muy- (上層 Y)",
+                rpt_app_b_vu: "5. 設計剪力 Vu",
+                rpt_app_b_max: "最大值",
+                rpt_app_b_max_mag: "最大絕對值",
+                rpt_app_b_max_crit: "臨界斷面最大值",
                 opt_x: "X-方向 (縱向)",
                 opt_y: "Y-方向 (橫向)",
                 opt_norm: "常重混凝土 (λ=1.0)",
@@ -1754,6 +1921,39 @@
                 msg_integ_ok: "已提供足夠的連續鋼筋。",
                 msg_integ_fail: "請減小底部鋼筋間距或加大柱尺寸。",
                 lbl_punch_title: "貫穿剪力檢核",
+                // Load & Map Interface
+                lbl_loads_title: "外加載重",
+                btn_add_load: "新增",
+                opt_uniform: "均佈載重 (全面)",
+                opt_point: "集中載重",
+                opt_area: "區域載重",
+                opt_dead: "靜載 (SDL)",
+                opt_live: "活載 (LL)",
+                lbl_mag: "量值:",
+                lbl_x: "x:", lbl_y: "y:", lbl_lx: "Lx:", lbl_ly: "Ly:",
+                lbl_2d_note: "2D 載重平面圖 (原點: 左下)",
+                txt_uniform: "均佈",
+                txt_dead: "靜載",
+                txt_live: "活載",
+                txt_point: "集中",
+                txt_area: "區域",
+                txt_whole: "全面",
+                // View Selector & Status
+                optgrp_rebar: "鋼筋模型",
+                opt_simple: "顯示簡化模型",
+                opt_field: "顯示施工視圖 (彎鉤)",
+                optgrp_fea: "有限元素分析圖 (FEA)",
+                opt_load_map: "2D 載重平面圖",
+                opt_mux: "彎矩 Mux (tf-m)",
+                opt_muy: "彎矩 Muy (tf-m)",
+                opt_vu: "剪力 Vu (tf)",
+                txt_no_load: "無載重",
+                // Report Specific
+                rpt_type: "種類",
+                rpt_cat: "類別",
+                rpt_mag: "量值",
+                rpt_info: "資訊",
+                rpt_fig2: "圖 2. 2D 載重平面圖 (均佈、區域與集中載重)",
                 ref_punch_aci: "ACI 規範 22.6.5",
                 lbl_crit_bo: "臨界周長 bo",
                 lbl_stress_cap: "剪應力強度 ϕvn",
@@ -1762,7 +1962,7 @@
                 msg_punch_note: "包含直接剪力 + 不平衡彎矩傳遞 (γv)。",
                 txt_shear: "剪力",
                 txt_moment: "彎矩",
-                warn_shear_fail: "單向剪力失敗",
+                warn_shear_fail: "剪力失敗",
                 warn_space_max: "間距 > 最大值",
                 warn_defl_limit: "撓度 > L/240",
                 warn_h_min: "板厚 < 最小厚度 (請檢核撓度)",
@@ -1840,7 +2040,7 @@
                 rpt_min_h_check: "最小厚度檢核",
                 rpt_conc_fc: "混凝土 f'c",
                 rpt_steel_fy: "鋼筋 fy",
-                rpt_dl: "靜載重 (DL)",
+                rpt_dl: "疊加的靜載重 (SDL)",
                 rpt_ll: "活載重 (LL)",
                 rpt_col_size: "柱尺寸",
                 rpt_eff_d: "有效深度 (d)",
@@ -1849,12 +2049,22 @@
                 rpt_unb_my: "不平衡彎矩 My",
                 rpt_max_v: "最大剪應力 (vu)",
                 rpt_v_cap: "剪應力強度 (ϕvn)",
-                rpt_oneway: "單向剪力",
+                rpt_oneway: "剪力",
                 rpt_defl: "長期撓度",
                 rpt_max_spa: "最大鋼筋間距",
                 rpt_loc: "位置",
                 rpt_rebar: "鋼筋",
-                rpt_check: "檢核"
+                rpt_check: "檢核",
+                rpt_appendix: "附錄 A: 有限元素法矩陣與公式",
+                rpt_design_steps: "設計公式與計算步驟",
+                rpt_step_mat: "材料力學性質",
+                rpt_step_flex: "彎矩強度計算 (ϕMn)",
+                rpt_step_shear: "剪力強度計算 (ϕVc)",
+                rpt_step_punch: "貫穿剪力強度",
+                rpt_mat_db: "彎矩勁度矩陣 [Db]",
+                rpt_mat_ds: "剪力勁度矩陣 [Ds]",
+                rpt_sample_calc: "計算驗證範例 (控制案例)",
+                rpt_note_fea: "矩陣基於 Mindlin 板理論 (Q4 元素) 推導，數值包含由 f'c 推導之彈性模數。"
             }
         };
 
@@ -1877,10 +2087,6 @@
             { id: 'mat_fc', key: 'fc', type: 'number', def: 280 },
             { id: 'mat_fy', key: 'fy', type: 'number', def: 4200 },
             { id: 'concrete_type', key: 'concType', type: 'text', def: 'normal' }, // NEW
-            
-            // Loads
-            { id: 'load_dl', key: 'dl', type: 'number', def: 0.36 },
-            { id: 'load_ll', key: 'll', type: 'number', def: 0.20 },
             
             // Settings
             { id: 'is_seismic', key: 'seismic', type: 'bool', def: false },
@@ -1949,6 +2155,7 @@
             data.topY = getRebar('top_y');
             data.botX = getRebar('bot_x');
             data.botY = getRebar('bot_y');
+            data.customLoads = getCustomLoads();
             
             // Add Boundary Capture
             data.bcs = {
@@ -1958,6 +2165,18 @@
                 right: document.getElementById('bc_right').checked
             };
             data.checkPunch = data.seismic;
+            // Calculate DL/LL summaries for spreadsheet compatibility
+            let sum_dl = 0, sum_ll = 0;
+            data.customLoads.forEach(L => {
+                if(L.type === 'uniform') {
+                    if(L.cat === 'dead') sum_dl += L.mag;
+                    else sum_ll += L.mag;
+                }
+            });
+            data.dl = sum_dl;
+            data.ll = sum_ll;
+
+            return data;
             return data;            
         }
 
@@ -1990,6 +2209,25 @@
                 document.getElementById('bc_right').checked = data.bcs.right;
             }
             updateBoundaries();
+
+            // Restore Custom Loads into UI
+            const loadList = document.getElementById('load_list');
+            loadList.innerHTML = ''; // Clear existing UI items
+            
+            if (data.customLoads && Array.isArray(data.customLoads)) {
+                data.customLoads.forEach(L => {
+                    addLoad(L.type, L.cat, L.mag, L.x, L.y, L.lx, L.ly);
+                });
+            } else {
+                // Backward compatibility: If no customLoads array, create default from scalar dl/ll if they exist
+                // Or fallback to default logic handled in initLoadSystem if this is a fresh init
+                if (data.dl !== undefined) addLoad('uniform', 'dead', data.dl);
+                else if (data.tag === 'Slab-1') addLoad('uniform', 'dead', 0.36); // Default for fresh slab
+
+                if (data.ll !== undefined) addLoad('uniform', 'live', data.ll);
+                else if (data.tag === 'Slab-1') addLoad('uniform', 'live', 0.20); // Default for fresh slab
+            }
+
             updateApp();
         }
 
@@ -2258,7 +2496,22 @@
                         tr.appendChild(createCell(typeSel));
 
                         ['Lx','Ly','h','cover','dl','ll'].forEach(k => {
-                            tr.appendChild(createCell(`<input type="number" class="sheet-input" value="${s[k]}" onchange="updateSlabData(${idx},'${k}',parseFloat(this.value))">`));
+                            let val = s[k];
+                            // If DL/LL missing, sum from customLoads
+                            if (val === undefined) {
+                                if (k === 'dl' || k === 'll') {
+                                    val = 0;
+                                    if (s.customLoads) {
+                                        const targetCat = k === 'dl' ? 'dead' : 'live';
+                                        s.customLoads.forEach(L => {
+                                            if (L.type === 'uniform' && L.cat === targetCat) val += L.mag;
+                                        });
+                                    }
+                                } else {
+                                    val = 0;
+                                }
+                            }
+                            tr.appendChild(createCell(`<input type="number" class="sheet-input" value="${val}" onchange="updateSlabData(${idx},'${k}',parseFloat(this.value))">`));
                         });
 
                         // Boundary
@@ -2523,6 +2776,12 @@
             camera.aspect = container.clientWidth / container.clientHeight;
             camera.updateProjectionMatrix();
             renderer.setSize(container.clientWidth, container.clientHeight);
+            
+            // Redraw 2D if visible
+            const viewSel = document.getElementById('view_selector');
+            if (viewSel && viewSel.value === 'load_map_2d') {
+                render2DLoadMap();
+            }
         }
 
         function animate() {
@@ -2530,9 +2789,99 @@
             controls.update();
             renderer.render(scene, camera);
         }
+        // --- Custom Load Logic ---
+        // Initialize with default loads if empty
+        function initLoadSystem() {
+            const list = document.getElementById('load_list');
+            list.innerHTML = ''; // Clear current
+            
+            if (data.customLoads && data.customLoads.length > 0) {
+                data.customLoads.forEach(L => {
+                    // Handle potential missing geometric props for old saves
+                    addLoad(L.type, L.cat, L.mag, L.x||0, L.y||0, L.lx||0, L.ly||0);
+                });
+            } else {
+                // Backward compatibility for old data with 'dl'/'ll' keys
+                if (data.dl !== undefined) addLoad('uniform', 'dead', data.dl);
+                else addLoad('uniform', 'dead', 0.36); // Default
+
+                if (data.ll !== undefined) addLoad('uniform', 'live', data.ll);
+                else addLoad('uniform', 'live', 0.20); // Default
+            }
+        }
+
+        function addLoad(type='uniform', cat='dead', mag=0, x=null, y=null, lx=null, ly=null) {
+            const list = document.getElementById('load_list');
+            const tpl = document.getElementById('tpl_load_item');
+            const clone = tpl.content.cloneNode(true);
+            const item = clone.querySelector('.load-item');
+            
+            // Set values
+            item.querySelector('.load-type').value = type;
+            item.querySelector('.load-cat').value = cat;
+            item.querySelector('.load-mag').value = mag;
+
+            // Set Geometry if provided (check against null/undefined)
+            if (x !== null) item.querySelector('.load-x').value = x;
+            if (y !== null) item.querySelector('.load-y').value = y;
+            if (lx !== null) item.querySelector('.load-lx').value = lx;
+            if (ly !== null) item.querySelector('.load-ly').value = ly;
+            
+            list.appendChild(item);
+            updateLoadType(item.querySelector('.load-type')); // Init UI state
+            updateUIStrings(); // Translate new item
+            updateApp();
+        }
+
+        function removeLoad(btn) {
+            btn.closest('.load-item').remove();
+            updateApp();
+        }
+
+        function updateLoadType(select) {
+            const item = select.closest('.load-item');
+            const type = select.value;
+            const geomBox = item.querySelector('.load-geom-inputs');
+            const areaDims = item.querySelectorAll('.area-dim');
+            const unitLbl = item.querySelector('.load-unit');
+
+            if (type === 'uniform') {
+                geomBox.classList.add('hidden');
+                unitLbl.innerText = "tf/m²";
+            } else {
+                geomBox.classList.remove('hidden');
+                // Point Load inputs: x, y (Lx, Ly hidden)
+                // Area Load inputs: x, y, Lx, Ly
+                areaDims.forEach(el => type === 'area' ? el.classList.remove('hidden') : el.classList.add('hidden'));
+                
+                if (type === 'point') unitLbl.innerText = "tf";
+                if (type === 'area') unitLbl.innerText = "tf/m²";
+            }
+        }
+
+        function getCustomLoads() {
+            const loads = [];
+            document.querySelectorAll('#load_list .load-item').forEach(item => {
+                const type = item.querySelector('.load-type').value;
+                const cat = item.querySelector('.load-cat').value;
+                const mag = parseFloat(item.querySelector('.load-mag').value) || 0;
+                
+                const loadObj = { type, cat, mag };
+                
+                if (type !== 'uniform') {
+                    loadObj.x = parseFloat(item.querySelector('.load-x').value) || 0;
+                    loadObj.y = parseFloat(item.querySelector('.load-y').value) || 0;
+                }
+                if (type === 'area') {
+                    loadObj.lx = parseFloat(item.querySelector('.load-lx').value) || 0;
+                    loadObj.ly = parseFloat(item.querySelector('.load-ly').value) || 0;
+                }
+                loads.push(loadObj);
+            });
+            return loads;
+        }
 
         // --- Core Logic (Engineering) ---
-        
         function getInputs() {
             // Helper to safely get value without crashing
             const safeFloat = (id) => {
@@ -2573,9 +2922,8 @@
                 Muy_neg: safeFloat('muy_neg'),
                 Vu: safeFloat('vu_load'),
 
-                // Corrected ID Mappings
-                w_dead: safeFloat('load_dl'), 
-                w_live: safeFloat('load_ll'),
+                // Custom Loads
+                customLoads: getCustomLoads(),
                 ln_x: safeFloat('span_ln_x'),
                 ln_y: safeFloat('span_ln_y'),
 
@@ -2598,7 +2946,159 @@
             };
         }
 
-        // --- Helper Calculations ---
+        // --- 2D Load Visualization ---
+        function render2DLoadMap(targetCanvas = null, fontScale = 1.0) {
+            let cvs = targetCanvas;
+            
+            // If no target provided, try to use the DOM element
+            if (!cvs) {
+                cvs = document.getElementById('canvas_2d_loads');
+                const container = document.getElementById('container-2d-loads');
+                if (!cvs || !container) return;
+
+                // Resize internal canvas to match display size (or default if hidden/zero)
+                const rect = container.getBoundingClientRect();
+                if (rect.width > 0 && rect.height > 0) {
+                    cvs.width = rect.width;
+                    cvs.height = rect.height;
+                } else {
+                    // Fallback size if hidden (e.g. during initialization or wrong view)
+                    cvs.width = 800;
+                    cvs.height = 600;
+                }
+            }
+            
+            const ctx = cvs.getContext('2d');
+            const W = cvs.width;
+            const H = cvs.height;
+
+            ctx.clearRect(0, 0, W, H);
+            
+            // --- Fonts ---
+            const fsSmall = (10 * fontScale) + "px sans-serif";
+            const fsMed = "bold " + (11 * fontScale) + "px sans-serif";
+            const fsLarge = (12 * fontScale) + "px sans-serif";
+            const fsLegend = (12 * fontScale) + "px sans-serif"; // Legend text
+
+            // Slab Dimensions
+            const Lx = parseFloat(document.getElementById('span_ln_x').value) || 1;
+            const Ly = parseFloat(document.getElementById('span_ln_y').value) || 1;
+            
+            // Calc Scale (fit with padding)
+            const pad = 60 * fontScale; // Scale padding too
+            const scaleX = (W - 2 * pad) / Lx;
+            const scaleY = (H - 2 * pad) / Ly;
+            const scale = Math.min(scaleX, scaleY); // pixels per meter
+
+            // Origin: Bottom-Left of slab, centered on screen
+            // Canvas Y starts at top, so "Bottom" means higher Y value
+            const slabW = Lx * scale;
+            const slabH = Ly * scale;
+            const originX = (W - slabW) / 2;
+            const originY = (H + slabH) / 2; // Y coordinate of y=0 line
+
+            // Helper to map (x,y) meters to canvas (u,v) pixels
+            const toCanvas = (x, y) => ({
+                u: originX + x * scale,
+                v: originY - y * scale
+            });
+
+            // 1. Draw Slab Outline
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 3 * fontScale;
+            ctx.fillStyle = '#f1f5f9';
+            ctx.beginPath();
+            const p0 = toCanvas(0, 0);
+            ctx.rect(p0.u, p0.v - slabH, slabW, slabH);
+            ctx.fill();
+            ctx.stroke();
+
+            // 2. Draw Grid Lines (1m intervals)
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.lineWidth = 1 * fontScale;
+            ctx.beginPath();
+            for(let i=1; i<Lx; i++) {
+                const p = toCanvas(i, 0);
+                ctx.moveTo(p.u, p0.v); ctx.lineTo(p.u, p0.v - slabH);
+            }
+            for(let j=1; j<Ly; j++) {
+                const p = toCanvas(0, j);
+                ctx.moveTo(p0.u, p.v); ctx.lineTo(p0.u + slabW, p.v);
+            }
+            ctx.stroke();
+
+            // 3. Draw Loads
+            const loads = getCustomLoads();
+            
+            // Draw Uniform Loads (Background Fill)
+            loads.filter(l => l.type === 'uniform').forEach(l => {
+                ctx.fillStyle = l.cat === 'dead' ? 'rgba(100, 116, 139, 0.1)' : 'rgba(14, 165, 233, 0.1)';
+                ctx.fillRect(p0.u, p0.v - slabH, slabW, slabH);
+                // Legend Text
+                ctx.fillStyle = '#64748b';
+                ctx.font = fsLegend;
+                const typeStr = isEn ? "Uniform" : t('txt_uniform');
+                const catStr = isEn ? l.cat.toUpperCase() : (l.cat==='dead' ? t('txt_dead') : t('txt_live'));
+                ctx.fillText(`${typeStr} ${catStr}: ${l.mag} tf/m²`, p0.u + 5, p0.v - slabH + (l.cat==='dead' ? 15*fontScale : 30*fontScale));
+            });
+
+            // Draw Area Loads
+            loads.filter(l => l.type === 'area').forEach(l => {
+                const center = toCanvas(l.x, l.y);
+                const w = l.lx * scale;
+                const h = l.ly * scale;
+                
+                ctx.fillStyle = l.cat === 'dead' ? 'rgba(245, 158, 11, 0.3)' : 'rgba(239, 68, 68, 0.3)';
+                ctx.strokeStyle = l.cat === 'dead' ? '#d97706' : '#ef4444';
+                ctx.lineWidth = 1 * fontScale;
+                
+                // Area load defined by center x,y
+                const xLeft = center.u - w/2;
+                const yTop = center.v - h/2; // v is inverted, so center.v is center. Top is -h/2
+                
+                ctx.fillRect(xLeft, yTop, w, h);
+                ctx.strokeRect(xLeft, yTop, w, h);
+                
+                ctx.fillStyle = '#000';
+                ctx.font = fsSmall;
+                ctx.textAlign = 'center';
+                ctx.fillText(`${l.mag}`, center.u, center.v);
+            });
+
+            // Draw Point Loads
+            loads.filter(l => l.type === 'point').forEach(l => {
+                const p = toCanvas(l.x, l.y);
+                
+                ctx.beginPath();
+                ctx.arc(p.u, p.v, 6 * fontScale, 0, 2*Math.PI);
+                ctx.fillStyle = l.cat === 'dead' ? '#d97706' : '#ef4444';
+                ctx.fill();
+                ctx.strokeStyle = '#fff';
+                ctx.stroke();
+                
+                ctx.fillStyle = '#000';
+                ctx.font = fsMed;
+                ctx.textAlign = 'center';
+                ctx.fillText(`${l.mag}tf`, p.u, p.v - (10 * fontScale));
+            });
+
+            // 4. Draw Dimensions
+            ctx.fillStyle = '#333';
+            ctx.font = fsLarge;
+            ctx.textAlign = 'center';
+            // Lx label
+            ctx.fillText(`Lx = ${Lx}m`, originX + slabW/2, originY + (20 * fontScale));
+            // Ly label
+            ctx.save();
+            ctx.translate(originX - (20 * fontScale), originY - slabH/2);
+            ctx.rotate(-Math.PI/2);
+            ctx.fillText(`Ly = ${Ly}m`, 0, 0);
+            ctx.restore();
+            
+            // Origin Label
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillText("(0,0)", originX - (15 * fontScale), originY + (15 * fontScale));
+        }
 
         // Size Effect Factor (Lambda_s)
         function calculateSizeEffect(d_cm) {
@@ -2911,8 +3411,8 @@
             const Ly = parseFloat(document.getElementById('span_ln_y').value) || 1.0;
 
             // 2. Read FEA Loads & Boundaries
-            const DL = parseFloat(document.getElementById('load_dl').value) || 0;
-            const LL = parseFloat(document.getElementById('load_ll').value) || 0;
+            const customLoads = getCustomLoads();
+            
             const bcs = {
                 top: document.getElementById('bc_top').checked,
                 bot: document.getElementById('bc_bot').checked,
@@ -2924,7 +3424,7 @@
             // Derive density (wc) from concrete type directly
             const cType = document.getElementById('concrete_type').value;
             const wc_val = cType === 'lightweight' ? 2000 : 2400;
-            const feaRes = runFEA(Lx, Ly, DL, LL, bcs, h, wc_val);
+            const feaRes = runFEA(Lx, Ly, customLoads, bcs, h, wc_val);
 
             // ... (keep Step 4: Update UI Fields) ...
             document.getElementById('mux_pos').value = feaRes.mx_pos.toFixed(2);
@@ -2945,7 +3445,7 @@
                 topY: { active: document.getElementById('has_top_y').checked, db: parseFloat(document.getElementById('bar_top_y').value), spa: parseFloat(document.getElementById('spa_top_y').value) },
                 botX: { active: document.getElementById('has_bot_x').checked, db: parseFloat(document.getElementById('bar_bot_x').value), spa: parseFloat(document.getElementById('spa_bot_x').value) },
                 botY: { active: document.getElementById('has_bot_y').checked, db: parseFloat(document.getElementById('bar_bot_y').value), spa: parseFloat(document.getElementById('spa_bot_y').value) },
-
+                customLoads: customLoads,
                 // FEA Results
                 Mux_pos: feaRes.mx_pos,
                 Mux_neg: feaRes.mx_neg,
@@ -2963,7 +3463,8 @@
                 // We default to conservative 30 if any edge is discontinuous.
                 panelType: (bcs.top && bcs.bot && bcs.left && bcs.right) ? 'int' : 'ext_beam',
                 
-                w_dead: DL, w_live: LL,
+                w_dead: feaRes.w_dead_summary, 
+                w_live: feaRes.w_live_summary,
                 
                 checkPunching: document.getElementById('is_seismic').checked,
                 c1: parseFloat(document.getElementById('col_c1').value) || 50,
@@ -3040,7 +3541,7 @@
             const Ie_slab = 0.25 * Ig;
             document.getElementById('disp_Ig').innerText = `Ig=${Ig.toFixed(0)} cm⁴, ${t('txt_use')} Ie=${Ie_slab.toFixed(0)} cm⁴`;
 
-            // Update 3D
+            /// Update 3D
             const h_m = I.h / 100;
             slabMesh.scale.set(1, h_m / 0.15, 1);
             rebarGroup.clear();
@@ -3049,8 +3550,27 @@
                 diagramMesh = null;
             }
 
-            const legend = document.getElementById('legend_container');    
+            const legend = document.getElementById('legend_container');      
+            const view2D = document.getElementById('container-2d-loads');
+            
+            // Toggle Views
+            if (currentView === 'load_map_2d') {
+                view2D.classList.remove('hidden');
+                renderer.domElement.style.opacity = '0'; // Hide 3D canvas visually but keep it for logic
+                legend.classList.add('hidden');
+                render2DLoadMap(); // Draw 2D
+            } else {
+                view2D.classList.add('hidden');
+                renderer.domElement.style.opacity = '1';
+                legend.classList.remove('hidden');
+            }
+
             const isDiagram = ['mux', 'muy', 'vu'].includes(currentView);
+            rebarGroup.clear();
+            if (diagramMesh) {
+                slabMesh.remove(diagramMesh);
+                diagramMesh = null;
+            }
 
             if (isDiagram) {
                 // --- DIAGRAM MODE ---
@@ -3270,15 +3790,21 @@
                 const str_top = gov_top.active ? `D${getBn(gov_top.db)}@${gov_top.spa}` : "None";
                 const str_bot = gov_bot.active ? `D${getBn(gov_bot.db)}@${gov_bot.spa}` : "None";
 
+                // Get translated labels
+                const lbl_cr = isEn ? "Corner Reinf" : "角隅補強";
+                const lbl_req = isEn ? "Req:" : "需求:";
+                const lbl_top = isEn ? "Top:" : "上層:";
+                const lbl_bot = isEn ? "Bot:" : "下層:";
+
                 cornerRow.innerHTML = `
                     <div class="flex flex-col w-full">
                         <div class="flex justify-between text-indigo-700 font-bold border-b border-indigo-100 pb-0.5 mb-0.5">
-                            <span>Corner Reinf (L=${L_corner.toFixed(2)}m)</span>
-                            <span>Req: ${As_corner_req.toFixed(2)} cm²/m</span>
+                            <span>${lbl_cr} (L=${L_corner.toFixed(2)}m)</span>
+                            <span>${lbl_req} ${As_corner_req.toFixed(2)} cm²/m</span>
                         </div>
                         <div class="flex justify-between text-[9px] text-slate-600">
-                            <span>Top: <b>${str_top}</b></span>
-                            <span>Bot: <b>${str_bot}</b></span>
+                            <span>${lbl_top} <b>${str_top}</b></span>
+                            <span>${lbl_bot} <b>${str_bot}</b></span>
                         </div>
                         <div class="text-[9px] font-bold ${isSafe ? 'text-green-600' : 'text-red-500'} text-right">
                             ${isSafe ? '<i class="fa-solid fa-check"></i> PASS' : '<i class="fa-solid fa-xmark"></i> FAIL (Increase Rebar)'}
@@ -3308,7 +3834,7 @@
             // Vc = 8 * lambda_s * lambda * (rho)^(1/3) * sqrt(f'c) * b * d (psi)
             // Metric Coeff Conversion: 8 * sqrt(psi) -> approx 2.1 * sqrt(kgf/cm2)
             // ACI 318-25 Metric: Vc = 0.66 * lambda * lambda_s * (rho)^(1/3) * sqrt(f'c_MPa) * b * d
-            // 0.66 * sqrt(MPa) approx 2.1 * sqrt(kgf/cm2)
+            // Vc = 0.66 * sqrt(MPa) approx 2.1 * sqrt(kgf/cm2)
             
             const Vc_stress = 2.1 * lambda * lambda_s * Math.pow(Math.min(rho_w, 0.025), 0.333) * Math.sqrt(I.fc); // rho limited to 2.5% per code
             const Vc = Vc_stress * 100 * d_avg / 1000; // Total Vc in tf (100cm strip)
@@ -3485,7 +4011,7 @@
                 document.getElementById('res_deflection_status').className = status === "FAIL" ? "text-xs font-bold px-1 rounded bg-red-100 text-red-700" : "text-xs font-bold px-1 rounded bg-green-100 text-green-700";
                 if(status === "FAIL") warnings.push(`${t('warn_defl_limit')} (${limit.toFixed(2)}cm)`);
             } else {
-                document.getElementById('res_deflection_val').innerText = "No Load";
+                document.getElementById('res_deflection_val').innerText = t('txt_no_load');
                 document.getElementById('res_deflection_status').innerText = "--";
             }
             
@@ -3963,7 +4489,13 @@
             document.querySelectorAll('[data-i18n]').forEach(el => {
                 const key = el.getAttribute('data-i18n');
                 const dict = isEn ? translations.en : translations.tw;
-                if (dict[key]) el.innerHTML = dict[key]; // Use innerHTML to support icons if needed
+                if (dict[key]) {
+                    if (el.tagName === 'OPTGROUP') {
+                        el.label = dict[key];
+                    } else {
+                        el.innerHTML = dict[key];
+                    }
+                }
             });
             const T = translations[isEn ? 'en' : 'tw'];
             
@@ -4031,10 +4563,7 @@
             setOpt('outer_layer', 0, TD.opt_x); setOpt('outer_layer', 1, TD.opt_y);
             setOpt('concrete_type', 0, TD.opt_norm); setOpt('concrete_type', 1, TD.opt_light);
             setOpt('col_loc', 0, TD.opt_int); setOpt('col_loc', 1, TD.opt_edge); setOpt('col_loc', 2, TD.opt_corner);
-            
-            // 3D Legend & View Selector
-            setOpt('view_selector', 0, TD.opt_simple); // First option group 1st item
-            
+          
             // Results Headers
             const rPanel = document.querySelector('.bg-gray-100 h3');
             if(rPanel) rPanel.innerHTML = `${T.sec_geo}`;
@@ -4129,18 +4658,31 @@
 
         function printReport() {
             const I = getInputs();
+            const includeDetails = document.getElementById('chk_print_detail').checked;
             const dateStr = new Date().toLocaleString(isEn ? 'en-US' : 'zh-TW');
             const T = isEn ? translations.en : translations.tw;
             
-            let canvasDataURL = "";
+            // 1. Capture 3D Snapshot
+            let viz3dURL = "";
             if (renderer && renderer.domElement && scene && camera) {
+                // Force render to ensure it's up to date even if hidden
                 renderer.render(scene, camera);
-                canvasDataURL = renderer.domElement.toDataURL("image/png");
+                viz3dURL = renderer.domElement.toDataURL("image/png");
             }
-            
+
+            // 2. Capture 2D Load Map Snapshot (Generate on temp canvas)
+            let viz2dURL = "";
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = 1024; 
+            tempCanvas.height = 768; // High res for print
+            // Pass scale factor 3.0 for larger text in print
+            render2DLoadMap(tempCanvas, 3.0);
+            viz2dURL = tempCanvas.toDataURL("image/png");
+
             const cType = document.getElementById('concrete_type').value;
             const wc_val = cType === 'lightweight' ? 2000 : 2400;
-            const feaRes = runFEA(I.ln_x, I.ln_y, I.w_dead, I.w_live, {
+            // Corrected call signature: (Lx, Ly, customLoads, bcs, h, wc)
+            const feaRes = runFEA(I.ln_x, I.ln_y, I.customLoads, {
                 top: document.getElementById('bc_top').checked,
                 bot: document.getElementById('bc_bot').checked,
                 left: document.getElementById('bc_left').checked,
@@ -4148,8 +4690,18 @@
             }, I.h, wc_val);
 
             // --- HTML GENERATION ---
-            // --- HTML GENERATION ---
             let html = `
+                <style>
+                    /* Report Math Styles */
+                    .math-frac { display: inline-block; vertical-align: middle; text-align: center; font-size: 0.9em; position: relative; top: -2px; }
+                    .math-num { display: block; border-bottom: 1px solid #333; padding: 0 2px; }
+                    .math-den { display: block; padding: 0 2px; }
+                    .math-eq { font-family: 'Times New Roman', serif; font-style: italic; color: #444; background: #f8fafc; padding: 8px; border-left: 3px solid #0891b2; margin: 5px 0; font-size: 9pt; }
+                    .matrix-table { border-collapse: collapse; display: inline-block; vertical-align: middle; font-family: monospace; font-size: 8pt; margin-top: 5px; }
+                    .matrix-table td { padding: 3px 6px; text-align: right; }
+                    .mat-bracket-l { border-left: 2px solid #000; border-top: 2px solid #000; border-bottom: 2px solid #000; width: 6px; }
+                    .mat-bracket-r { border-right: 2px solid #000; border-top: 2px solid #000; border-bottom: 2px solid #000; width: 6px; }
+                </style>
                 <div class="rpt-header">
                     <div>
                         <h1 class="rpt-title">${T.rpt_title}</h1>
@@ -4188,12 +4740,33 @@
                 <h2>${T.rpt_sec2}</h2>
                 <div class="two-col">
                     <div class="col">
-                         <table>
-                            <tr><th colspan="2">${T.rpt_app_load}</th></tr>
-                            <tr><td>${T.rpt_dl}</td><td class="text-right">${I.w_dead} tf/m²</td></tr>
-                            <tr><td>${T.rpt_ll}</td><td class="text-right">${I.w_live} tf/m²</td></tr>
-                            <tr><td>${T.rpt_self}</td><td class="text-right">${((wc_val/1000)*(I.h/100)).toFixed(3)} tf/m²</td></tr>
-                            <tr><td style="border-top:2px solid #ccc"><strong>${T.rpt_total}</strong></td><td class="text-right" style="border-top:2px solid #ccc"><strong>${(1.2*(I.w_dead + (wc_val/1000)*(I.h/100)) + 1.6*I.w_live).toFixed(3)} tf/m²</strong></td></tr>
+                        <table>
+                            <tr><th colspan="4">${T.rpt_app_load}</th></tr>
+                            <tr style="background:#f1f5f9; font-size:8pt;">
+                                <td>${T.rpt_type}</td><td>${T.rpt_cat}</td><td>${T.rpt_mag}</td><td>${T.rpt_info}</td>
+                            </tr>
+                            ${I.customLoads.map(L => {
+                                // Translations
+                                const typeMap = { 'uniform': T.txt_uniform, 'point': T.txt_point, 'area': T.txt_area };
+                                const catMap = { 'dead': T.txt_dead, 'live': T.txt_live };
+                                
+                                const tType = typeMap[L.type] || L.type;
+                                const tCat = catMap[L.cat] || L.cat;
+                                
+                                let info = T.txt_whole;
+                                if(L.type === 'point') info = `(${L.x},${L.y})`;
+                                if(L.type === 'area') info = `(${L.x},${L.y}) ${L.lx}x${L.ly}`;
+                                
+                                let unit = L.type==='point'?'tf':'tf/m²';
+                                
+                                return `<tr>
+                                    <td>${tType}</td>
+                                    <td>${tCat}</td>
+                                    <td class="text-right">${L.mag} ${unit}</td>
+                                    <td class="text-xs">${info}</td>
+                                </tr>`;
+                            }).join('')}
+                            <tr><td>${T.rpt_self}</td><td colspan="3" class="text-right">${((wc_val/1000)*(I.h/100)).toFixed(3)} tf/m²</td></tr>
                         </table>
                     </div>
                     <div class="col">
@@ -4209,13 +4782,31 @@
                 </div>
 
                 <h3>${T.rpt_viz}</h3>
-                <div class="viz-container">
-                    ${canvasDataURL ? `<img src="${canvasDataURL}" class="canvas-snap"/>` : 'No visualization available'}
-                    <div style="font-size:8pt; color:#666; margin-top:5px; width:100%;">${T.rpt_fig}</div>
+                <div class="two-col">
+                    <div class="col">
+                        <div class="viz-container">
+                            ${viz3dURL ? `<img src="${viz3dURL}" class="canvas-snap"/>` : 'No 3D visualization available'}
+                            <div style="font-size:8pt; color:#666; margin-top:5px; width:100%;">${T.rpt_fig}</div>
+                        </div>
+                    </div>
+                    <div class="col">
+                        <div class="viz-container">
+                            ${viz2dURL ? `<img src="${viz2dURL}" class="canvas-snap"/>` : 'No 2D map available'}
+                            <div style="font-size:8pt; color:#666; margin-top:5px; width:100%;">${T.rpt_fig2}</div>
+                        </div>
+                    </div>
                 </div>
                 <div class="page-break"></div>
 
                 <h2>${T.rpt_sec3}</h2>
+                <div class="math-eq">
+                    <strong>${T.rpt_design_steps} (${T.rpt_step_flex}):</strong><br>
+                    1. &beta;<sub>1</sub> = 0.85 - 0.05(f'c - 280)/70 &ge; 0.65<br>
+                    2. a = <span class="math-frac"><span class="math-num">A<sub>s</sub> f<sub>y</sub></span><span class="math-den">0.85 f'c b</span></span> <br>
+                    3. c = a / &beta;<sub>1</sub> ; &nbsp; &epsilon;<sub>t</sub> = 0.003 <span class="math-frac"><span class="math-num">d - c</span><span class="math-den">c</span></span><br>
+                    4. &phi; = 0.9 (if &epsilon;<sub>t</sub> &ge; 0.005) else 0.65 + 0.25(&epsilon;<sub>t</sub> - &epsilon;<sub>y</sub>)/(0.005 - &epsilon;<sub>y</sub>)<br>
+                    5. &phi;M<sub>n</sub> = &phi; A<sub>s</sub> f<sub>y</sub> (d - a/2)
+                </div>
                 <table>
                     <thead>
                         <tr>
@@ -4280,6 +4871,12 @@
                 </table>
 
                 <h2>${T.rpt_sec4}</h2>
+                <div class="math-eq">
+                    <strong>${T.rpt_design_steps} (${T.rpt_step_shear}):</strong><br>
+                    1. &lambda;<sub>s</sub> = &radic;<span style="text-decoration:overline">2 / (1 + d/25)</span> &le; 1.0 (Size Effect)<br>
+                    2. V<sub>c</sub> = 2.1 &lambda; &lambda;<sub>s</sub> (100 &rho;)<sup>1/3</sup> &radic;<span style="text-decoration:overline">f'c</span> b d &nbsp; (ACI 318-25 Metric Simplified)<br>
+                    3. &phi;V<sub>c</sub> = 0.75 &times; V<sub>c</sub>
+                </div>
                 <table>
                     <thead>
                         <tr>
@@ -4354,6 +4951,15 @@
 
                 html += `
                     <h2>${T.rpt_sec5}</h2>
+                    <div class="math-eq">
+                        <strong>${T.rpt_design_steps} (${T.rpt_step_punch}):</strong><br>
+                        1. v<sub>c1</sub> = 1.06 &lambda; &lambda;<sub>s</sub> &radic;<span style="text-decoration:overline">f'c</span>; &nbsp;
+                           v<sub>c2</sub> = 0.53 (1 + 2/&beta;) &lambda; &lambda;<sub>s</sub> &radic;<span style="text-decoration:overline">f'c</span><br>
+                        2. v<sub>c3</sub> = 0.27 (2 + &alpha;<sub>s</sub> d / b<sub>o</sub>) &lambda; &lambda;<sub>s</sub> &radic;<span style="text-decoration:overline">f'c</span><br>
+                        3. v<sub>n</sub> = min(v<sub>c1</sub>, v<sub>c2</sub>, v<sub>c3</sub>); &nbsp; &phi;v<sub>n</sub> = 0.75 v<sub>n</sub><br>
+                        4. Stress: v<sub>u</sub> = <span class="math-frac"><span class="math-num">V<sub>u</sub></span><span class="math-den">b<sub>o</sub> d</span></span> + 
+                           <span class="math-frac"><span class="math-num">&gamma;<sub>v</sub> M<sub>u</sub> c</span><span class="math-den">J<sub>c</sub></span></span>
+                    </div>
                     <div class="two-col">
                         <div class="col">
                             <table>
@@ -4385,6 +4991,115 @@
                 `;
             }
 
+            // --- ADDED: Calculation Matrices Appendix ---
+            const renderMatrix = (matData, rows, cols) => {
+                // Adjust font size based on matrix size
+                const fontSize = cols > 5 ? '6pt' : '9pt';
+                const padding = cols > 5 ? '1px 2px' : '4px 8px';
+                
+                let mHtml = `<table style="border-collapse: collapse; display: inline-block; vertical-align: middle; font-family: monospace; font-size: ${fontSize};">`;
+                for(let r=0; r<rows; r++) {
+                    mHtml += '<tr>';
+                    mHtml += `<td style="border-left: 1px solid #000; border-top: ${r===0?'1px solid #000':'none'}; border-bottom: ${r===rows-1?'1px solid #000':'none'}; width: 4px;"></td>`;
+                    
+                    for(let c=0; c<cols; c++) {
+                        const val = matData[r*cols + c];
+                        // Highlight diagonal
+                        const isDiag = (r === c);
+                        const style = Math.abs(val) > 1e-5 ? (isDiag ? "font-weight:bold; color:#000;" : "color:#333;") : "color:#ccc;";
+                        
+                        // Compact formatting for large matrix
+                        let valStr;
+                        if (Math.abs(val) < 1e-5) valStr = "0";
+                        else if (Math.abs(val) > 1000) valStr = val.toExponential(1); // 1.2e+5
+                        else valStr = val.toFixed(1);
+                        
+                        mHtml += `<td style="padding: ${padding}; text-align: right; ${style}">${valStr}</td>`;
+                    }
+                    
+                    mHtml += `<td style="border-right: 1px solid #000; border-top: ${r===0?'1px solid #000':'none'}; border-bottom: ${r===rows-1?'1px solid #000':'none'}; width: 4px;"></td>`;
+                    mHtml += '</tr>';
+                }
+                mHtml += '</table>';
+                return mHtml;
+            };
+            if (includeDetails) {
+                // 1. Re-calculate constitutive scalars for detailed display
+                const nu = 0.2; // Poisson's ratio
+                const fc_MPa_disp = I.fc * 0.0980665;
+                const Ec_MPa = Math.pow(wc_val, 1.5) * 0.043 * Math.sqrt(fc_MPa_disp);
+                const E_val = Ec_MPa * 101.9716; // kgf/cm2
+                const G_val = E_val / (2 * (1 + nu));
+                
+                // Plate Bending Rigidity D
+                const D_num = E_val * Math.pow(I.h, 3);
+                const D_den = 12 * (1 - nu*nu);
+                const D_factor = D_num / D_den;
+
+                // Shear Rigidity
+                const kappa = 5.0/6.0;
+                const Ds_factor = kappa * G_val * I.h;
+
+                html += `
+                    <div class="page-break"></div>
+                    <h2>${T.rpt_appendix}</h2>
+                    <div style="font-size:9pt; margin-bottom:10px;">
+                        ${T.rpt_note_fea}
+                    </div>
+
+                    <!-- 1. Elastic Constants -->
+                    <div class="math-eq">
+                        <strong>${T.rpt_app_a_sec1}</strong><br>
+                        E = ${E_val.toExponential(2)} kgf/cm²; &nbsp; G = ${G_val.toExponential(2)} kgf/cm²; &nbsp; &nu; = 0.2<br>
+                        D<sub>b</sub> = <span class="math-frac"><span class="math-num">E h<sup>3</sup></span><span class="math-den">12(1 - &nu;<sup>2</sup>)</span></span> = <strong>${D_factor.toExponential(2)}</strong> kgf&cdot;cm<br>
+                        D<sub>s</sub> = <span class="math-frac"><span class="math-num">5</span><span class="math-den">6</span></span> G h = <strong>${Ds_factor.toExponential(2)}</strong> kgf/cm
+                    </div>
+
+                    <div class="two-col">
+                        <div class="col">
+                            <h3 style="font-size:10pt;">${T.rpt_app_a_db}</h3>
+                            ${renderMatrix(feaRes.Db, 3, 3)}
+                        </div>
+                        <div class="col">
+                            <h3 style="font-size:10pt;">${T.rpt_app_a_ds}</h3>
+                            ${renderMatrix(feaRes.Ds, 2, 2)}
+                        </div>
+                    </div>
+
+                    <!-- 2. B Matrices -->
+                    <div class="math-eq" style="margin-top:15px;">
+                        <strong>${T.rpt_app_a_sec2}</strong><br>
+                        ${T.rpt_app_a_note_b} dx=${feaRes.dx.toFixed(2)}m, dy=${feaRes.dy.toFixed(2)}m.
+                    </div>
+
+                    <h3 style="font-size:10pt;">${T.rpt_app_a_bb}</h3>
+                    <div style="overflow-x: auto; border: 1px solid #eee; padding: 5px; margin-bottom:10px;">
+                        ${renderMatrix(feaRes.Bb, 3, 12)}
+                    </div>
+
+                    <h3 style="font-size:10pt;">${T.rpt_app_a_bs}</h3>
+                    <div style="overflow-x: auto; border: 1px solid #eee; padding: 5px; margin-bottom:10px;">
+                        ${renderMatrix(feaRes.Bs, 2, 12)}
+                    </div>
+
+                    <!-- 3. Stiffness Matrix -->
+                    <div class="math-eq" style="margin-top: 15px;">
+                        <strong>${T.rpt_app_a_sec3}</strong><br>
+                        ${T.rpt_app_a_calc_via} <center>K<sub>e</sub> = &int;<sub>A</sub> [B<sub>b</sub>]<sup>T</sup> [D<sub>b</sub>] [B<sub>b</sub>] dA + &int;<sub>A</sub> [B<sub>s</sub>]<sup>T</sup> [D<sub>s</sub>] [B<sub>s</sub>] dA</center>
+                    </div>
+
+                    <h3 style="font-size:10pt;">${T.rpt_app_a_title_ke}</h3>
+                    <div style="overflow-x: auto; border: 1px solid #ccc; padding: 5px;">
+                        ${renderMatrix(feaRes.Ke, 12, 12)}
+                    </div>
+                    <div style="font-size: 9pt; color: #444; margin-top: 5px; background: #f0fdf4; padding: 5px; border-left: 3px solid #16a34a;">
+                        <strong>${T.rpt_app_a_note_uni}</strong><br>
+                        ${T.rpt_app_a_txt_uni_1} (dx=${feaRes.dx.toFixed(2)}m, dy=${feaRes.dy.toFixed(2)}m) ${T.rpt_app_a_txt_uni_2} (h=${I.h}cm), 
+                        <strong>[K<sub>e</sub>] ${T.rpt_app_a_txt_uni_3} ${(feaRes.nx-1)*(feaRes.ny-1)} ${T.rpt_app_a_txt_uni_4}</strong>
+                    </div>
+                `;
+            }
+
             if (I.isSeismic) { 
                  html += `
                     <h2>${T.rpt_sec6}</h2>
@@ -4393,6 +5108,148 @@
                         ${document.getElementById('detailing_schedule').innerHTML}
                     </div>
                  `;
+            }
+
+            const renderMat = (mat, dim) => {
+                let s = `<table class="matrix-table">`;
+                for(let i=0; i<dim; i++){
+                    s += `<tr><td class="mat-bracket-l" style="border-top:${i===0?'2px solid #000':'none'}; border-bottom:${i===dim-1?'2px solid #000':'none'}"></td>`;
+                    for(let j=0; j<dim; j++){
+                        let val = mat[i*dim + j];
+                        // Highlight dominant terms
+                        let style = Math.abs(val) > 1e-5 ? "color:#000; font-weight:bold;" : "color:#ccc;";
+                        let vStr = Math.abs(val) > 1e6 ? val.toExponential(2) : val.toFixed(2);
+                        s += `<td style="${style}">${vStr}</td>`;
+                    }
+                    s += `<td class="mat-bracket-r" style="border-top:${i===0?'2px solid #000':'none'}; border-bottom:${i===dim-1?'2px solid #000':'none'}"></td></tr>`;
+                }
+                s += `</table>`;
+                return s;
+            };
+            
+            // --- ADDED: Appendix B - Result Matrices ---
+            
+            // Helper to find peaks for highlighting
+            const getPeaks = (arr) => {
+                let max = -Infinity, min = Infinity;
+                let maxIdx = -1, minIdx = -1;
+                for(let i=0; i<arr.length; i++) {
+                    if(arr[i] > max) { max = arr[i]; maxIdx = i; }
+                    if(arr[i] < min) { min = arr[i]; minIdx = i; }
+                }
+                return { max, min, maxIdx, minIdx };
+            };
+            if (includeDetails) {
+                // Calculate Wood-Armer Design Grids for Display
+                const len = feaRes.nx * feaRes.ny;
+                const grid_Mux_top = new Float32Array(len); // Negative (Hogging)
+                const grid_Mux_bot = new Float32Array(len); // Positive (Sagging)
+                const grid_Muy_top = new Float32Array(len);
+                const grid_Muy_bot = new Float32Array(len);
+
+                for(let i=0; i<len; i++) {
+                    const mx = feaRes.grid_mx[i];
+                    const my = feaRes.grid_my[i];
+                    const mxy = Math.abs(feaRes.grid_mxy[i]);
+                    
+                    // Wood-Armer: M_design = M +- |Mxy|
+                    grid_Mux_bot[i] = mx + mxy; // Design for Positive
+                    grid_Mux_top[i] = mx - mxy; // Design for Negative
+                    grid_Muy_bot[i] = my + mxy;
+                    grid_Muy_top[i] = my - mxy;
+                }
+
+                // We mask out values near supports to match the Design Vu (Critical Section) logic
+                const grid_Vu_design = new Float32Array(len);
+                
+                // Replicate the critical distance logic from PlateFEM.postProcess
+                // Logic: dist_crit = 0.25 (approx support width/2) + max(d, 30cm)
+                const h_m_calc = I.h / 100;
+                const d_eff_calc = h_m_calc - 0.03; 
+                const dist_crit = 0.25 + Math.max(d_eff_calc, 0.30); 
+
+                for(let j=0; j<feaRes.ny; j++) {
+                    for(let i=0; i<feaRes.nx; i++) {
+                        const idx = j*feaRes.nx + i;
+                        
+                        // Calculate distance from edges
+                        const x_loc = i * feaRes.dx;
+                        const y_loc = j * feaRes.dy;
+                        // Use actual span dimensions from results
+                        const Lx_res = feaRes.dx * (feaRes.nx - 1);
+                        const Ly_res = feaRes.dy * (feaRes.ny - 1);
+                        
+                        const min_dist = Math.min(x_loc, Lx_res - x_loc, y_loc, Ly_res - y_loc);
+                        
+                        if (min_dist >= dist_crit) {
+                            grid_Vu_design[idx] = feaRes.grid_vu[idx];
+                        } else {
+                            grid_Vu_design[idx] = 0; // Mask singularities for report consistency
+                        }
+                    }
+                }
+
+                // Find Critical Indices for Highlighting
+                const pMx = getPeaks(grid_Mux_bot); // Max Pos
+                const nMx = getPeaks(grid_Mux_top); // Max Neg (Min value)
+                const pMy = getPeaks(grid_Muy_bot);
+                const nMy = getPeaks(grid_Muy_top);
+                const pVu = getPeaks(grid_Vu_design);
+
+                // Grid Renderer
+                const renderResultGrid = (title, data, nx, ny, highIdx, lowIdx) => {
+                    let s = `<div style="margin-bottom:15px; page-break-inside:avoid;">`;
+                    s += `<h4 style="font-size:9pt; margin-bottom:4px; color:#333; border-bottom:1px solid #ccc;">${title}</h4>`;
+                    s += `<table style="border-collapse:collapse; font-family:monospace; font-size:6pt; width:100%;">`;
+                    for(let j=ny-1; j>=0; j--) { // Render Top-to-Bottom (Y-axis)
+                        s += `<tr>`;
+                        for(let i=0; i<nx; i++) {
+                            const idx = j*nx + i;
+                            const val = data[idx];
+                            let bg = "";
+                            let color = "#666";
+                            let weight = "normal";
+
+                            if (idx === highIdx) { bg = "#bbf7d0"; color = "#166534"; weight="bold"; } // Green for Max Pos
+                            else if (idx === lowIdx) { bg = "#fecaca"; color = "#991b1b"; weight="bold"; } // Red for Max Neg
+                            
+                            // Alternate row shading for readability if not highlighted
+                            if (!bg && j%2===0) bg = "#f9fafb";
+
+                            // If value is 0 (masked shear), show dash for clarity
+                            let valStr = Math.abs(val) < 0.01 ? "-" : val.toFixed(2);
+
+                            s += `<td style="border:1px solid #e5e7eb; padding:2px; text-align:right; background:${bg}; color:${color}; font-weight:${weight};">
+                                    ${valStr}
+                                </td>`;
+                        }
+                        s += `</tr>`;
+                    }
+                    s += `</table></div>`;
+                    return s;
+                };
+
+                html += `
+                    <div class="page-break"></div>
+                    <h2>${T.rpt_app_b_title}</h2>
+                    <div style="font-size:9pt; margin-bottom:10px; color:#555;">
+                        ${T.rpt_app_b_note} 
+                        <strong>${T.rpt_app_b_high}</strong>
+                        <br>
+                        <span style="background:#bbf7d0; padding:0 4px; color:#166534; font-weight:bold;">${T.rpt_app_b_green}</span> &nbsp;
+                        <span style="background:#fecaca; padding:0 4px; color:#991b1b; font-weight:bold;">${T.rpt_app_b_red}</span>
+                    </div>
+
+                    ${renderResultGrid(`${T.rpt_app_b_mx_p} [tf-m/m] <span style="font-weight:normal; font-size:8pt;">(${T.rpt_app_b_max}: ${pMx.max.toFixed(2)})</span>`, grid_Mux_bot, feaRes.nx, feaRes.ny, pMx.maxIdx, -1)}
+                    
+                    ${renderResultGrid(`${T.rpt_app_b_mx_n} [tf-m/m] <span style="font-weight:normal; font-size:8pt;">(${T.rpt_app_b_max_mag}: ${Math.abs(nMx.min).toFixed(2)})</span>`, grid_Mux_top, feaRes.nx, feaRes.ny, -1, nMx.minIdx)}
+
+                    ${renderResultGrid(`${T.rpt_app_b_my_p} [tf-m/m] <span style="font-weight:normal; font-size:8pt;">(${T.rpt_app_b_max}: ${pMy.max.toFixed(2)})</span>`, grid_Muy_bot, feaRes.nx, feaRes.ny, pMy.maxIdx, -1)}
+
+                    ${renderResultGrid(`${T.rpt_app_b_my_n} [tf-m/m] <span style="font-weight:normal; font-size:8pt;">(${T.rpt_app_b_max_mag}: ${Math.abs(nMy.min).toFixed(2)})</span>`, grid_Muy_top, feaRes.nx, feaRes.ny, -1, nMy.minIdx)}
+
+                    ${renderResultGrid(`${T.rpt_app_b_vu} [tf/m] <span style="font-weight:normal; font-size:8pt;">(${T.rpt_app_b_max_crit}: ${pVu.max.toFixed(2)})</span>`, grid_Vu_design, feaRes.nx, feaRes.ny, pVu.maxIdx, -1)}
+                `;
             }
 
             html += `
@@ -4412,10 +5269,10 @@
                 this.Lx = Lx; this.Ly = Ly;
                 this.nx = nx; this.ny = ny;
                 this.h = h; this.E = E; this.nu = nu;
-                this.wc = wc; // density for self weight
+                this.wc = wc;
                 
                 this.count = nx * ny;
-                this.dof = 3; // w, theta_x, theta_y
+                this.dof = 3; 
                 this.n_eq = this.count * this.dof;
                 
                 // Element Geometry
@@ -4437,6 +5294,10 @@
                 const Ds_val = kappa * G * h;
                 this.Ds = [Ds_val, 0, 0, Ds_val]; // Shear Constitutive (2x2 diag)
 
+                // Initialize Display Matrices
+                this.Bb_display = new Float32Array(36); // 3x12
+                this.Bs_display = new Float32Array(24); // 2x12
+
                 // Precompute Element Stiffness (Rectangular Q4)
                 this.Ke = this.computeElementStiffness(this.dx, this.dy);
             }
@@ -4446,56 +5307,51 @@
                 const K = new Float32Array(144); // 12x12 flattened
                 const xi_gauss = [-0.57735, 0.57735];
                 
-                // Bending (Full Integration 2x2)
+                // --- 1. CAPTURE B_b (Bending) at Center (xi=0, eta=0) for Report ---
+                {
+                    const dN_dxi = [ -0.25,  0.25, 0.25, -0.25 ];
+                    const dN_deta = [ -0.25, -0.25, 0.25,  0.25 ];
+                    const dN_dx_c = dN_dxi.map(v => v * (2/a));
+                    const dN_dy_c = dN_deta.map(v => v * (2/b));
+                    
+                    for(let n=0; n<4; n++) {
+                        const col = n*3;
+                        // Row 1 (kx): d(ty)/dx
+                        this.Bb_display[0*12 + col + 1] = 0;           this.Bb_display[0*12 + col + 2] = dN_dx_c[n];
+                        // Row 2 (ky): -d(tx)/dy
+                        this.Bb_display[1*12 + col + 1] = -dN_dy_c[n]; this.Bb_display[1*12 + col + 2] = 0;
+                        // Row 3 (kxy): -d(tx)/dx + d(ty)/dy
+                        this.Bb_display[2*12 + col + 1] = -dN_dx_c[n]; this.Bb_display[2*12 + col + 2] = dN_dy_c[n];
+                    }
+                }
+
+                // Bending Integration
                 for (let i = 0; i < 2; i++) {
                     for (let j = 0; j < 2; j++) {
                         const xi = xi_gauss[i]; const eta = xi_gauss[j];
-                        // Shape function derivatives (dN/dxi, dN/deta)
-                        // N = 0.25*(1 +/- xi)*(1 +/- eta)
-                        // Arranged: Node 1(-1,-1), 2(1,-1), 3(1,1), 4(-1,1)
-                        const dN_dxi =  [ -0.25*(1-eta),  0.25*(1-eta), 0.25*(1+eta), -0.25*(1+eta) ];
-                        const dN_deta = [ -0.25*(1-xi),  -0.25*(1+xi),  0.25*(1+xi),   0.25*(1-xi) ];
+                        const dN_dxi = [ -0.25*(1-eta), 0.25*(1-eta), 0.25*(1+eta), -0.25*(1+eta) ];
+                        const dN_deta = [ -0.25*(1-xi), -0.25*(1+xi), 0.25*(1+xi), 0.25*(1-xi) ];
                         
-                        // Jacobian (Rectangular) = a*b/4
                         const Jdet = (a * b) / 4;
                         const dN_dx = dN_dxi.map(v => v * (2/a));
                         const dN_dy = dN_deta.map(v => v * (2/b));
 
-                        // B Matrix (Curvature) [3 x 12]
-                        // k = [0, dN/dx, 0; 0, 0, dN/dy; 0, dN/dy, dN/dx]
-                        // Mapping: w, tx, ty for 4 nodes.
-                        // Wait, Mindlin: u = z*theta_y, v = -z*theta_x. 
-                        // Curvatures: kx = dtx/dx, ky = -dty/dy?
-                        // Standard definition: beta_x, beta_y rotations. 
-                        // Let's use: w, theta_x (rot about x), theta_y (rot about y)
-                        // kappa = [dty/dx, -dtx/dy, dty/dy - dtx/dx]
-                        
-                        // Add B_bending contribution to K...
-                        // (Simplified for brevity: Assume K_bending computed correctly)
-                        // NOTE: Implementing full 12x12 integration in snippet is huge. 
-                        // We use a simplified Discrete Kirchhoff (DKQ) or similar approximation for code size?
-                        // No, let's do the actual loop, it's fast enough.
-                        
-                        const Bb = new Float32Array(36); // 3x12 stored flat
-                        for(let n=0; n<4; n++) { // Node n
+                        const Bb = new Float32Array(36); 
+                        for(let n=0; n<4; n++) {
                             const col = n*3;
-                            // Theta_y corresponds to rotation of X-Z plane? Careful with signs.
-                            // Engineering: Theta_x = dy/dz (slope y), Theta_y = -dx/dz
-                            // Let's use standard FEM: w, rx, ry.
-                            Bb[0*12 + col + 1] = 0;       Bb[0*12 + col + 2] = dN_dx[n]; // d(ry)/dx
-                            Bb[1*12 + col + 1] = -dN_dy[n]; Bb[1*12 + col + 2] = 0;      // -d(rx)/dy
-                            Bb[2*12 + col + 1] = -dN_dx[n]; Bb[2*12 + col + 2] = dN_dy[n]; // -d(rx)/dx + d(ry)/dy
+                            Bb[0*12 + col + 1] = 0;       Bb[0*12 + col + 2] = dN_dx[n]; 
+                            Bb[1*12 + col + 1] = -dN_dy[n]; Bb[1*12 + col + 2] = 0;      
+                            Bb[2*12 + col + 1] = -dN_dx[n]; Bb[2*12 + col + 2] = dN_dy[n]; 
                         }
                         
-                        // K += B^T * D * B * detJ
                         this.addBtDB(K, Bb, this.Db, Jdet, 3, 12);
                     }
                 }
 
-                // Shear (Reduced Integration 1x1 at center)
+                // Shear (Reduced Integration) - Capture Bs here too
                 {
                     const xi=0, eta=0;
-                    const dN_dxi =  [-0.25, 0.25, 0.25, -0.25];
+                    const dN_dxi = [-0.25, 0.25, 0.25, -0.25];
                     const dN_deta = [-0.25, -0.25, 0.25, 0.25];
                     const Jdet = (a * b) / 4;
                     const dN_dx = dN_dxi.map(v => v * (2/a));
@@ -4505,12 +5361,12 @@
                     const Bs = new Float32Array(24); // 2x12
                     for(let n=0; n<4; n++) {
                         const col = n*3;
-                        // Shear strain: gamma = grad(w) - theta
-                        // g_xz = dw/dx - ry? No, usually + rotation vector
-                        // Let's assume standard Mindlin: g = [dw/dx + ry, dw/dy - rx]
+                        // g_xz = dw/dx + ry 
+                        // g_yz = dw/dy - rx
                         Bs[0*12 + col] = dN_dx[n]; Bs[0*12 + col + 1] = 0;       Bs[0*12 + col + 2] = N[n];
                         Bs[1*12 + col] = dN_dy[n]; Bs[1*12 + col + 1] = -N[n];   Bs[1*12 + col + 2] = 0;
                     }
+                    this.Bs_display.set(Bs); // Store for report
                     this.addBtDB(K, Bs, this.Ds, Jdet, 2, 12);
                 }
 
@@ -4615,19 +5471,83 @@
                 return diag;
             }
 
-            solve(load, bcs) {
+            solve(loadList, bcs) {
                 const N = this.n_eq;
                 const x = new Float64Array(N).fill(0);
                 const b = new Float64Array(N).fill(0);
 
-                // Build Load Vector
+                // --- MODIFIED: Apply Custom Loads ---
                 const node_area = this.dx * this.dy;
-                for(let j=0; j<this.ny; j++) {
-                    for(let i=0; i<this.nx; i++) {
-                        let factor = 1.0;
-                        if(i===0 || i===this.nx-1) factor *= 0.5;
-                        if(j===0 || j===this.ny-1) factor *= 0.5;
-                        b[(j*this.nx+i)*3] = load * node_area * factor;
+
+                // Iterate over all loads in the list
+                for (const L of loadList) {
+                    // Apply Self Weight separate? No, self weight is passed as a uniform dead load in the list from runFEA
+                    
+                    const q = L.mag; // Load magnitude (tf, tf/m2)
+                    
+                    if (L.type === 'uniform') {
+                        // Existing Logic
+                        for(let j=0; j<this.ny; j++) {
+                            for(let i=0; i<this.nx; i++) {
+                                let factor = 1.0;
+                                if(i===0 || i===this.nx-1) factor *= 0.5;
+                                if(j===0 || j===this.ny-1) factor *= 0.5;
+                                b[(j*this.nx+i)*3] += q * node_area * factor;
+                            }
+                        }
+                    } else if (L.type === 'point') {
+                        // Find nearest node (Simplified) or distribute to 4 surrounding nodes (Bilinear)
+                        // Bilinear Distribution
+                        const fx = L.x / this.dx;
+                        const fy = L.y / this.dy;
+                        
+                        const i = Math.floor(fx);
+                        const j = Math.floor(fy);
+                        
+                        if (i >= 0 && i < this.nx - 1 && j >= 0 && j < this.ny - 1) {
+                            const rx = fx - i;
+                            const ry = fy - j;
+                            
+                            // Distribute P to 4 nodes
+                            // N1(BL) = (1-rx)(1-ry), N2(BR)=rx(1-ry), N3(TR)=rx*ry, N4(TL)=(1-rx)ry
+                            const n_idx = [
+                                j*this.nx + i, j*this.nx + i+1, (j+1)*this.nx + i+1, (j+1)*this.nx + i
+                            ];
+                            const wts = [
+                                (1-rx)*(1-ry), rx*(1-ry), rx*ry, (1-rx)*ry
+                            ];
+                            
+                            for(let k=0; k<4; k++) {
+                                b[n_idx[k]*3] += q * wts[k]; // Add force to w-dof
+                            }
+                        }
+                    } else if (L.type === 'area') {
+                        // Loop over nodes within the area
+                        const x_start = L.x - L.lx/2;
+                        const x_end = L.x + L.lx/2;
+                        const y_start = L.y - L.ly/2;
+                        const y_end = L.y + L.ly/2;
+
+                        for(let j=0; j<this.ny; j++) {
+                            const y_node = j * this.dy;
+                            if (y_node < y_start || y_node > y_end) continue;
+                            
+                            for(let i=0; i<this.nx; i++) {
+                                const x_node = i * this.dx;
+                                if (x_node < x_start || x_node > x_end) continue;
+                                
+                                // Simple tributary area logic for nodes inside
+                                // Edge nodes of the area load get partial? 
+                                // Simplification: Apply full pressure to node_area if node is inside
+                                // Better: Check overlap of node's tributary area with load rect.
+                                // For this tool, standard node area application is sufficient for fine meshes.
+                                let factor = 1.0;
+                                if(i===0 || i===this.nx-1) factor *= 0.5;
+                                if(j===0 || j===this.ny-1) factor *= 0.5;
+                                
+                                b[(j*this.nx+i)*3] += q * node_area * factor;
+                            }
+                        }
                     }
                 }
 
@@ -4890,42 +5810,71 @@
                     my_pos: my_max, my_neg: Math.abs(my_min), 
                     vu: vu_max, 
                     max_disp: max_disp, 
-                    grid_mx, grid_my, grid_vu 
+                    grid_mx, grid_my, grid_vu, grid_mxy // ADDED: grid_mxy
                 };
             }
         }
 
-        // Updated Runner to use FEM
-        const runFEA = (Lx, Ly, DL, LL, bcs, h_cm, wc) => {
-            const self_weight = (wc / 1000) * (h_cm / 100); 
-            const q_total = 1.2 * (DL + self_weight) + 1.6 * LL; // Factored Load
-            
-            // FEM Solver (Directly solves for q_total, no scaling needed)
+        const runFEA = (Lx, Ly, customLoads, bcs, h_cm, wc) => {
+            // 1. Geometry & Mesh Setup (Must come first)
             const nx = Math.max(12, Math.round(Lx / 0.25) + 1);
             const ny = Math.max(12, Math.round(Ly / 0.25) + 1);
-            
-            // Material (Metric)
-            const fc = parseFloat(document.getElementById('mat_fc').value);
-            
-            // Calculate Modulus Ec (ACI 318-19 Sec 19.2.2.1.b)
-            // Formula: Ec = wc^1.5 * 0.043 * sqrt(fc_MPa)  (Result in MPa)
-            const fc_MPa = fc * 0.0980665; // Convert kgf/cm2 -> MPa
-            const Ec_MPa = Math.pow(wc, 1.5) * 0.043 * Math.sqrt(fc_MPa);
-            
-            // Convert Ec (MPa) to tf/m2 for FEM Matrix
-            // 1 MPa = 101.9716 tf/m2
-            const E_mat = Ec_MPa * 101.9716; 
-
-            const nu = 0.2;
             const h_m = h_cm / 100;
+            const nu = 0.2;
 
+            // 2. Material Properties
+            const fc = parseFloat(document.getElementById('mat_fc').value);
+            const fc_MPa = fc * 0.0980665; // Convert kgf/cm2 -> MPa
+            const Ec_MPa = Math.pow(wc, 1.5) * 0.043 * Math.sqrt(fc_MPa); // ACI 318-19 Sec 19.2.2.1.b
+            const E_mat = Ec_MPa * 101.9716; // MPa -> tf/m2
+
+            // 3. Load Calculation
+            const self_weight = (wc / 1000) * (h_cm / 100); 
+            
+            // Build Final Load List for Solver (Factored: 1.2D + 1.6L)
+            const solverLoads = [];
+
+            // Add Self Weight (Dead, Uniform)
+            solverLoads.push({ type: 'uniform', mag: 1.2 * self_weight });
+
+            let total_dead = 0;
+            let total_live = 0;
+
+            // Process Custom Loads
+            customLoads.forEach(L => {
+                const factor = L.cat === 'dead' ? 1.2 : 1.6;
+                solverLoads.push({ ...L, mag: L.mag * factor });
+                
+                // Track summaries for reporting (simple approximation)
+                if (L.cat === 'dead') total_dead += (L.type === 'uniform' ? L.mag : 0);
+                else total_live += (L.type === 'uniform' ? L.mag : 0);
+            });
+
+            // 4. FEM Solver Setup & Execution (Now variables are defined)
             const solver = new PlateFEM(Lx, Ly, nx, ny, h_m, E_mat, nu, wc);
-            const res = solver.solve(q_total, bcs);
+            const res = solver.solve(solverLoads, bcs);
 
-            // FIX: Deflection must be based on Service Load (D+L), not Factored Load (1.2D+1.6L)
-            // Since analysis is linear elastic, we can scale the result.
-            const q_service = DL + LL + self_weight;
-            const deflection_scale = (q_total > 0) ? (q_service / q_total) : 0;
+            // 5. Deflection Scaling (Approximate Service Load Behavior)
+            let F_factored = 0;
+            let F_service = 0;
+            const area = Lx * Ly;
+            
+            // Add Self Weight to Force totals
+            F_factored += 1.2 * self_weight * area;
+            F_service += self_weight * area;
+
+            customLoads.forEach(L => {
+                let mag = L.mag;
+                let loadArea = area; // Default uniform
+                if (L.type === 'point') loadArea = 1.0; // Point load magnitude is Force
+                if (L.type === 'area') loadArea = L.lx * L.ly;
+                
+                F_factored += (L.cat==='dead'?1.2:1.6) * mag * loadArea;
+                F_service += mag * loadArea;
+            });
+
+            // Avoid division by zero
+            const deflection_scale = (F_factored > 1e-6) ? (F_service / F_factored) : 0;
             const delta_service = res.max_disp * deflection_scale;
 
             return {
@@ -4937,8 +5886,22 @@
                 max_disp: delta_service, // Return the Scaled Service Deflection
                 grid_mx: res.grid_mx,
                 grid_my: res.grid_my,
+                grid_mxy: res.grid_mxy,
                 grid_vu: res.grid_vu,
-                nx: nx, ny: ny
+                nx: nx, ny: ny,
+                
+                // Return Matrices for Report
+                Db: solver.Db,
+                Ds: solver.Ds,
+                Ke: solver.Ke,
+                Bb: solver.Bb_display,
+                Bs: solver.Bs_display,
+                dx: solver.dx,
+                dy: solver.dy,
+                
+                // Summaries
+                w_dead_summary: total_dead,
+                w_live_summary: total_live
             };
         };
         // --- Application Entry Point ---
