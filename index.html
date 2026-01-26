@@ -3146,10 +3146,18 @@
             // Define Translation object T locally
             const T = isEn ? translations.en : translations.tw;
 
-            const { h, fc, fy, As_x, As_y, w_d, w_l, Ln_x, Ln_y, cover, lambda } = I_inputs;
+            const { h, fc, fy, As_x, As_y, Ln_x, Ln_y, cover, lambda } = I_inputs;
+            // Safety: Default loads to 0 if undefined/NaN
+            const w_d = I_inputs.w_d || 0;
+            const w_l = I_inputs.w_l || 0;
             const w_total = w_d + w_l; // tf/m2
             
-            if(w_total <= 0) return { delta_long: 0, status: "--", limit: 0 };
+            // Safety: Ensure valid limit calculation
+            const limit = (Math.min(Ln_x, Ln_y) * 100) / 240;
+
+            if(w_total <= 0 || isNaN(w_total)) {
+                return { delta_imm: 0, delta_long: 0, status: "--", limit: limit, defStatusTxt: "--" };
+            }
 
             // Material Props
             const b = 100; // cm strip
@@ -3214,7 +3222,6 @@
             const xi = 2.0; 
             const delta_long = delta_imm * (1 + xi);
             
-            const limit = (Math.min(Ln_x, Ln_y) * 100) / 240;
             const defStatusTxt = delta_long <= limit ? T.stat_ok : T.stat_fail;
             document.getElementById('res_deflection_status').innerText = defStatusTxt;
 
@@ -3472,7 +3479,11 @@
                 alpha: parseFloat(document.getElementById('col_loc') ? document.getElementById('col_loc').value : 40),
                 vu_punch: parseFloat(document.getElementById('vu_punch').value) || 0,
                 mux_unb: parseFloat(document.getElementById('mux_unbal').value) || 0,
-                muy_unb: parseFloat(document.getElementById('muy_unbal').value) || 0
+                muy_unb: parseFloat(document.getElementById('muy_unbal').value) || 0,
+                
+                // Initialize placeholders
+                w_dead: 0,
+                w_live: 0
             };
 
             if (slabs.length > 0) {
@@ -4688,6 +4699,8 @@
                 left: document.getElementById('bc_left').checked,
                 right: document.getElementById('bc_right').checked
             }, I.h, wc_val);
+            I.w_dead = feaRes.w_dead_summary;
+            I.w_live = feaRes.w_live_summary;
 
             // --- HTML GENERATION ---
             let html = `
